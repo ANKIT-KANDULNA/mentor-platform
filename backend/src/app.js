@@ -53,15 +53,8 @@ app.use('/api', (req, res) => {
   res.status(404).json({ success: false, message: 'API Route not found' });
 });
 
-// Serve frontend static files
-const path = require('path');
-const frontendPath = path.join(__dirname, '../../frontend/dist');
-app.use(express.static(frontendPath));
-
-// For any other route, send the index.html so React Router handles it
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api')) return next();
-  res.sendFile(path.join(frontendPath, 'index.html'));
+app.get('/', (req, res) => {
+  res.json({ success: true, message: 'Mentor Platform API is running' });
 });
 
 // Error handler (must be last)
