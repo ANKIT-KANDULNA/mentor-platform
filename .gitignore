@@ -1,0 +1,109 @@
+# ═══════════════════════════════════════════════
+# Mentor Platform — .gitignore
+# ═══════════════════════════════════════════════
+
+# ─── Dependencies ─────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnp
+.pnp.js
+
+# ─── Build Outputs ────────────────────────────
+dist/
+build/
+.next/
+out/
+
+# ─── Environment / Secrets ───────────────────
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+# Keep example files so others know what vars are needed
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# ─── Docker / Database Volumes ───────────────
+postgres_data_temp/
+redis_temp/
+redis_5_temp/
+dump.rdb
+postgres_log.txt
+
+# ─── Logs ────────────────────────────────────
+logs/
+*.log
+
+# ─── IDE / Editor ─────────────────────────────
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ─── OS ───────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ─── Prisma ───────────────────────────────────
+# Schema & migrations are committed; skip generated engine binaries
+backend/node_modules/.prisma/
+
+# ─── Coverage / Cache ─────────────────────────
+*.pem
+.cache/
+coverage/
+.eslintcache
+.parcelcache
+
+# ─── Vite ────────────────────────────────────
+frontend/.vite/
+
+# ─── SSL Certificates (local dev only) ───────
+frontend/certs/
+
+# ─── Test / Debug Artifacts ──────────────────
+webrtc-test-creds.json
+CALL_FIX_VERIFICATION.json
+WEBRTC_RUNTIME_RESULTS.json
+WEBRTC_EXTENDED_RESULTS.json
+
+# ─── Dev Reports (not part of the app) ───────
+AUDIT_REPORT.md
+FINAL_VERIFICATION_REPORT.md
+IMPLEMENTATION_REPORT.md
+MENTOR_LIFECYCLE_INVESTIGATION_REPORT.md
+VIDEO_CALL_AUDIT_FINAL_REPORT.md
+VIDEO_CALL_FIX_REPORT.md
+VIDEO_CALL_FIX_REPORT_FINAL.md
+VIDEO_CALL_FORENSIC_AUDIT_REPORT.md
+VIDEO_CALL_INVESTIGATION_REPORT.md
+VIDEO_CALL_TEST_PLAN.md
+VIDEO_CALL_VERIFICATION_REPORT.md
+MOBILE_SETUP.md
+
+# ─── Local Dev Scripts ───────────────────────
+fix-firewall.bat
+fix_log.txt
+start-dev.bat
+start-dev.sh
+verify-call.log
+
+# ─── Backend scratch/test scripts ────────────
+backend/test-db.js
+backend/seed-availability.js
+backend/check_sessions.mjs
+backend/debug_sessions.mjs
+backend/test_sessions.js
+backend/test_get_sessions.js
+
+# ─── Provisioning scripts with secrets ───────
+scripts/provision-prod-creds.mjs
+scripts/verify-call-fix.mjs

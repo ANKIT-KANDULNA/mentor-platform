@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# SSL Certificates (local dev only — regenerate with npm run gen:cert)
+certs/
+
+# Vite cache
+.vite/
+
+# Docker dev files
+Dockerfile.dev
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.sw?

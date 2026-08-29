@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Prisma generated client (binary, regenerated on install)
+node_modules/.prisma/
+.prisma/
+
+# Test / Debug scratch files
+test-db.js
+seed-availability.js
+check_sessions.mjs
+debug_sessions.mjs
+test_sessions.js
+test_get_sessions.js
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.sw?
+
+# Docker dev files
+Dockerfile.dev
