@@ -44,8 +44,8 @@ const markAllRead = async (userId) => {
   });
 };
 
-const createNotification = async (data) => {
-  return prisma.notification.create({
+const createNotification = async (data, dbClient = prisma) => {
+  return dbClient.notification.create({
     data: {
       userId: data.userId,
       type: data.type,

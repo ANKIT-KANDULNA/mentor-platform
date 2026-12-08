@@ -7,39 +7,43 @@ export const useChatStore = create((set, get) => ({
   activeConversation: null,
   messages: [],
   loading: false,
-  typingUsers: {}, // { conversationId: [userIds] }
+  error: null,
+  typingUsers: {},
 
   getConversations: async () => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
       const data = await chatApi.getConversations();
       set({ conversations: data.data || [], loading: false });
     } catch (err) {
       console.error('Failed to get conversations:', err.message);
-      set({ loading: false });
+      set({ loading: false, error: err.response?.data?.message || 'Failed to load conversations' });
     }
   },
 
   getMessages: async (conversationId) => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
       const data = await chatApi.getMessages(conversationId);
-      set({ messages: data.data || [], loading: false });
+      if (get().activeConversation?.id === conversationId) {
+        set({ messages: data.data || [], loading: false });
+      } else {
+        set({ loading: false });
+      }
     } catch (err) {
       console.error('Failed to get messages:', err.message);
-      set({ loading: false });
+      set({ loading: false, error: err.response?.data?.message || 'Failed to load messages' });
     }
   },
 
   setActiveConversation: (conversation) => {
     set({ activeConversation: conversation });
     if (conversation) {
-      set((state) => {
-        const updatedConvs = state.conversations.map(c =>
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
           c.id === conversation.id ? { ...c, unreadCount: 0 } : c
-        );
-        return { conversations: updatedConvs };
-      });
+        ),
+      }));
       get().getMessages(conversation.id);
     } else {
       set({ messages: [] });
@@ -50,20 +54,18 @@ export const useChatStore = create((set, get) => ({
     try {
       const data = await chatApi.sendMessage(conversationId, content);
       const newMessage = data.data;
-      
-      // Update messages list locally if it belongs to active conversation
+
       const active = get().activeConversation;
       if (active && active.id === conversationId) {
         set((state) => {
-          if (state.messages.some(m => m.id === newMessage.id)) return {};
+          if (state.messages.some((m) => m.id === newMessage.id)) return {};
           return { messages: [...state.messages, newMessage] };
         });
       }
-      
-      // Update conversations list with last message and bubble it to the top
+
       set((state) => {
-        const updatedConvs = state.conversations.map(c => 
-          c.id === conversationId 
+        const updatedConvs = state.conversations.map((c) =>
+          c.id === conversationId
             ? { ...c, lastMessage: content, lastMsgAt: new Date().toISOString() }
             : c
         );
@@ -81,35 +83,35 @@ export const useChatStore = create((set, get) => ({
   },
 
   addMessage: (message) => {
+    const currentUserId = useAuthStore.getState().user?.id;
+    const isSenderMe = message.senderId === currentUserId;
     const active = get().activeConversation;
     const isMessageForActive = active && message.conversationId === active.id;
+
     if (isMessageForActive) {
       set((state) => {
-        if (state.messages.some(m => m.id === message.id)) return {};
+        if (state.messages.some((m) => m.id === message.id)) return {};
         return { messages: [...state.messages, message] };
       });
-      
-      // Call backend to mark read
-      chatApi.markRead(message.id).catch(console.error);
+
+      if (!isSenderMe) {
+        chatApi.markRead(message.id).catch(console.error);
+      }
     }
 
-    // Update conversations list: last message, lastMsgAt, and unreadCount
     set((state) => {
       const currentConvs = state.conversations;
-      const hasConv = currentConvs.some(c => c.id === message.conversationId);
-      
+      const hasConv = currentConvs.some((c) => c.id === message.conversationId);
+
       if (!hasConv) {
-        // Fetch conversations list to include new conversation
         setTimeout(() => get().getConversations(), 100);
         return {};
       }
 
-      const updatedConvs = currentConvs.map(c => {
+      const updatedConvs = currentConvs.map((c) => {
         if (c.id === message.conversationId) {
-          const isSenderMe = message.senderId === useAuthStore.getState().user?.id;
-          const newUnreadCount = (!isMessageForActive && !isSenderMe)
-            ? (c.unreadCount || 0) + 1
-            : (c.unreadCount || 0);
+          const newUnreadCount =
+            !isMessageForActive && !isSenderMe ? (c.unreadCount || 0) + 1 : c.unreadCount || 0;
           return {
             ...c,
             lastMessage: message.content,
@@ -129,23 +131,23 @@ export const useChatStore = create((set, get) => ({
   },
 
   markMessageReadLocal: (messageId) => {
-    set((state) => {
-      const updated = state.messages.map(m =>
+    set((state) => ({
+      messages: state.messages.map((m) =>
         m.id === messageId ? { ...m, isRead: true, readAt: new Date().toISOString() } : m
-      );
-      return { messages: updated };
-    });
+      ),
+    }));
   },
 
   markConversationMessagesReadLocal: (conversationId) => {
     set((state) => {
       const currentUserId = useAuthStore.getState().user?.id;
-      const updated = state.messages.map(m =>
-        m.conversationId === conversationId && m.senderId !== currentUserId
-          ? { ...m, isRead: true, readAt: new Date().toISOString() }
-          : m
-      );
-      return { messages: updated };
+      return {
+        messages: state.messages.map((m) =>
+          m.conversationId === conversationId && m.senderId !== currentUserId
+            ? { ...m, isRead: true, readAt: new Date().toISOString() }
+            : m
+        ),
+      };
     });
   },
 
@@ -160,7 +162,7 @@ export const useChatStore = create((set, get) => ({
         currentTyping[conversationId] = [...currentTyping[conversationId], userId];
       }
     } else {
-      currentTyping[conversationId] = currentTyping[conversationId].filter(id => id !== userId);
+      currentTyping[conversationId] = currentTyping[conversationId].filter((id) => id !== userId);
     }
 
     set({ typingUsers: currentTyping });

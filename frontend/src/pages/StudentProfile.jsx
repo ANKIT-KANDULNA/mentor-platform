@@ -31,11 +31,10 @@ export default function StudentProfile() {
     }
     const load = async () => {
       try {
-        const response = await api.get('/user/profile');
-        const profile = response.data;
-        
-        // Load student profile if exists
-        if (profile.studentProfile) {
+        const response = await api.get('/users/profile');
+        const profile = response.data?.data;
+
+        if (profile?.studentProfile) {
           setCurrentClass(profile.studentProfile.currentClass || '');
           setInterestedBranch(profile.studentProfile.interestedBranch || '');
           setTargetExam(profile.studentProfile.targetExam || '');
@@ -43,6 +42,7 @@ export default function StudentProfile() {
         }
       } catch (err) {
         console.error('Failed to load profile:', err.message);
+        setError(err.response?.data?.message || 'Failed to load profile');
       } finally {
         setLoading(false);
       }
@@ -53,7 +53,7 @@ export default function StudentProfile() {
   const handleSave = async () => {
     setError(''); setSaving(true); setSuccess(false);
     try {
-      await api.patch('/user/profile', {
+      await api.patch('/users/profile', {
         studentProfile: {
           currentClass,
           interestedBranch,

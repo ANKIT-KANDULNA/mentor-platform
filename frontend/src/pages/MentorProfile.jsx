@@ -159,8 +159,9 @@ export default function MentorProfile() {
     }
     setBookingLoading(true);
     try {
+      // Always interpret chosen slot in Asia/Kolkata (IST, +05:30) matching backend scheduling timezone
       const scheduledAt = new Date(
-        `${selectedDate}T${selectedSlot.startTime}`,
+        `${selectedDate}T${selectedSlot.startTime}:00+05:30`,
       ).toISOString();
       await createSession({
         title: trimmedTitle,
@@ -168,7 +169,7 @@ export default function MentorProfile() {
         type: "ONE_TO_ONE",
         scheduledAt,
         durationMinutes: parseInt(sessionDuration),
-        maxParticipants: 1,
+        maxParticipants: 2,
         mentorProfileId: mentor.id,
       });
       setBookingSuccess(true);
@@ -252,15 +253,6 @@ export default function MentorProfile() {
             color: "var(--color-primary)",
           }}
         />
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="glass-panel" style={{ padding: "80px", textAlign: "center", margin: "20px" }}>
-        <Loader2 size={48} style={{ animation: "spin 1s linear infinite", color: "var(--color-primary)", marginBottom: "16px" }} />
-        <h3 style={{ color: "var(--text-main)" }}>Loading mentor profile...</h3>
       </div>
     );
   }
@@ -909,7 +901,7 @@ export default function MentorProfile() {
                   type="date"
                   className="input-field"
                   style={{ width: "100%", maxWidth: "300px" }}
-                  min={new Date().toISOString().split("T")[0]}
+                  min={new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())}
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
                 />
@@ -1276,10 +1268,16 @@ export default function MentorProfile() {
             {!isOwnProfile && (
               <button
                 onClick={() => setActiveTab("Availability")}
+                disabled={!mentor?.isAvailable}
                 className="btn-primary"
-                style={{ width: "100%", padding: "12px" }}
+                style={{
+                  width: "100%",
+                  padding: "12px",
+                  opacity: mentor?.isAvailable ? 1 : 0.5,
+                  cursor: mentor?.isAvailable ? "pointer" : "not-allowed",
+                }}
               >
-                Book Session Slot
+                {mentor?.isAvailable ? "Book Session Slot" : "Currently Unavailable"}
               </button>
             )}
 

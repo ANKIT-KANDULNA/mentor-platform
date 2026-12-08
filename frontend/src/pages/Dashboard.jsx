@@ -258,7 +258,9 @@ export default function Dashboard() {
               <div style={{ padding: '16px', background: 'rgba(99, 102, 241, 0.05)', border: '1px solid rgba(99, 102, 241, 0.1)', borderRadius: '12px' }}>
                 <h4 style={{ margin: '0 0 6px', fontSize: '1.05rem', color: 'var(--text-main)', fontWeight: 600, fontFamily: 'var(--font-sans)' }}>{nextSession.title}</h4>
                 <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                  Today · {nextSessionDate?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {nextSessionDate && nextSessionDate.toDateString() === new Date().toDateString()
+                    ? 'Today'
+                    : nextSessionDate?.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · {nextSessionDate?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </p>
                 <p style={{ margin: '6px 0 0', fontSize: '0.85rem', color: 'var(--color-primary)', fontWeight: 600 }}>
                   with {isMentor ? nextSession.creator?.fullName : nextSession.mentorProfile?.user?.fullName}
@@ -362,7 +364,7 @@ export default function Dashboard() {
                 stats.pendingBookingRequests.slice(0, 2).map((req) => (
                   <div key={req.id} style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)', borderRadius: '10px', padding: '12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#FFF' }}>{req.creator?.fullName}</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>{req.creator?.fullName}</span>
                       <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(255,255,255,0.03)', color: 'var(--text-muted)' }}>PENDING</span>
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>

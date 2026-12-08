@@ -178,7 +178,11 @@ export default function MentorOnboarding({ isOnboarding = false }) {
       setSuccess(true);
       setTimeout(() => navigate('/dashboard'), 1500);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to complete onboarding');
+      const resp = err.response?.data;
+      const fieldMsgs = Array.isArray(resp?.errors) && resp.errors.length
+        ? resp.errors.map((e) => e.message).join(' · ')
+        : '';
+      setError(fieldMsgs ? `${resp.message} — ${fieldMsgs}` : resp?.message || 'Failed to complete onboarding');
     } finally {
       setSaving(false);
     }
@@ -274,7 +278,7 @@ export default function MentorOnboarding({ isOnboarding = false }) {
             <textarea className="input-field" style={{ width: '100%', minHeight: '120px', resize: 'vertical' }}
               placeholder="Tell students about your background, experience, and what you can help with..."
               value={bio} onChange={e => setBio(e.target.value)} />
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{bio.length}/500 characters</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{bio.length}/1000 characters</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
@@ -371,15 +375,15 @@ export default function MentorOnboarding({ isOnboarding = false }) {
       {step === 3 && (
         <div className="glass-panel animate-scale" style={{ padding: '32px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
           <div className="input-group">
-            <label className="input-label">Hourly Rate (USD)</label>
+            <label className="input-label">Hourly Rate (INR ₹)</label>
             <div style={{ position: 'relative', width: '200px' }}>
-              <DollarSign size={16} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input type="number" className="input-field" style={{ width: '100%', paddingLeft: '40px' }}
-                placeholder="0" min="0" max="999"
+              <span style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontWeight: 600 }}>₹</span>
+              <input type="number" className="input-field" style={{ width: '100%', paddingLeft: '36px' }}
+                placeholder="500" min="1" max="50000"
                 value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} />
             </div>
             <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-              Set to 0 for free sessions. Platform fee: 10%
+              Must be a positive whole number in INR (₹).
             </p>
           </div>
 
@@ -451,7 +455,7 @@ export default function MentorOnboarding({ isOnboarding = false }) {
 
           {/* Availability List grouped by day */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <h3 style={{ fontSize: '1.1rem', color: '#FFF', margin: '0 0 8px 0' }}>Your Configured Availability</h3>
+            <h3 style={{ fontSize: '1.1rem', color: 'var(--text-main)', margin: '0 0 8px 0' }}>Your Configured Availability</h3>
             {availabilityList.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '0.9rem', background: 'rgba(255,255,255,0.01)', border: '1px dashed var(--border-color)', borderRadius: '12px' }}>
                 No weekly availability windows configured yet. Add a window above to make yourself bookable.

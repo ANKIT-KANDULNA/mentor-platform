@@ -8,8 +8,8 @@ RUN apk add --no-cache openssl
 # Copy package files
 COPY package*.json ./
 
-# Install dependencies (use npm install to avoid issues if lockfile is out of sync)
-RUN npm install
+# Install dependencies reproducibly from package-lock.json
+RUN npm ci
 
 # Copy prisma schema to generate client
 COPY prisma ./prisma
@@ -20,11 +20,17 @@ RUN npx prisma generate
 # Copy the rest of the application code
 COPY . .
 
+# Normalize entrypoint line endings and permissions, then drop root privileges
+RUN apk add --no-cache dos2unix \
+  && dos2unix docker-entrypoint.sh \
+  && chmod +x docker-entrypoint.sh \
+  && apk del dos2unix \
+  && chown -R node:node /usr/src/app
+
+USER node
+
 # Expose backend port
 EXPOSE 8080
 
-# Make the entrypoint script executable and convert line endings
-RUN apk add --no-cache dos2unix && dos2unix docker-entrypoint.sh && chmod +x docker-entrypoint.sh
-
-# Use entrypoint script to run migrations and start server
+# Use entrypoint script to run bounded migrations and start server
 ENTRYPOINT ["./docker-entrypoint.sh"]

@@ -293,7 +293,6 @@ function CommunityChat({ community, currentUser, isMember, onJoin, onLeave, onBa
         socket.off(SOCKET_EVENTS.COMMUNITY_MESSAGE, handleCommunityMessage);
         socket.off('connect', handleConnect);
         if (isMember) {
-          socket.emit(SOCKET_EVENTS.LEAVE_COMMUNITY, { communityId: community.id });
           socket.emit(SOCKET_EVENTS.FOCUS_COMMUNITY, { communityId: null });
         }
       }
@@ -535,20 +534,18 @@ export default function Communities() {
       const mine = new Set(list.filter((c) => c.isMember).map((c) => c.id));
       setMyMemberships(mine);
 
-      // Auto-select first community
+      // Auto-select first community if none currently selected
       if (list.length > 0) {
         const first = list[0];
         setSelected((prev) => prev ?? first);
-        if (!selected) {
-          setUnreadCounts((prev) => ({ ...prev, [first.id]: 0 }));
-        }
+        setUnreadCounts((prev) => (prev[first.id] === undefined ? { ...prev, [first.id]: 0 } : prev));
       }
     } catch (err) {
       console.error('Failed to load communities:', err.message);
     } finally {
       setLoading(false);
     }
-  }, [currentUser.id]);
+  }, [currentUser?.id]);
 
   useEffect(() => {
     connectSocket();
@@ -566,7 +563,9 @@ export default function Communities() {
       });
     };
 
-    joinRooms();
+    if (socket.connected) {
+      joinRooms();
+    }
 
     const handleGlobalCommunityMessage = (msg) => {
       const active = selectedRef.current;
@@ -581,9 +580,7 @@ export default function Communities() {
     };
 
     const handleConnect = () => {
-      myMemberships.forEach((communityId) => {
-        socket.emit(SOCKET_EVENTS.JOIN_COMMUNITY, { communityId });
-      });
+      joinRooms();
     };
 
     socket.on(SOCKET_EVENTS.COMMUNITY_MESSAGE, handleGlobalCommunityMessage);
@@ -592,6 +589,9 @@ export default function Communities() {
     return () => {
       socket.off(SOCKET_EVENTS.COMMUNITY_MESSAGE, handleGlobalCommunityMessage);
       socket.off('connect', handleConnect);
+      myMemberships.forEach((communityId) => {
+        socket.emit(SOCKET_EVENTS.LEAVE_COMMUNITY, { communityId });
+      });
     };
   }, [myMemberships]);
 

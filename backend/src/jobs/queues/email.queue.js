@@ -14,6 +14,10 @@ const emailQueue = new Queue('emailQueue', {
   },
 });
 
+emailQueue.on('error', (err) => {
+  console.error('BullMQ emailQueue error:', err.message);
+});
+
 const queueWelcomeEmail = async (userId, email) => {
   await emailQueue.add('welcome', { userId, email }, { priority: 1 });
 };

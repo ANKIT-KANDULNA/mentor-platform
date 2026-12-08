@@ -79,14 +79,13 @@ async function collectCallDiagnostics(page) {
 
     const panel = {};
     for (const line of document.body.innerText.split('\n')) {
-      if (line.includes('Signaling State:')) panel.signalingState = line.split(':').slice(1).join(':').trim();
-      if (line.includes('ICE Gathering:')) panel.iceGatheringState = line.split(':').slice(1).join(':').trim();
-      if (line.includes('ICE Connection:')) panel.iceConnectionState = line.split(':').slice(1).join(':').trim();
-      if (line.includes('Connection State:')) panel.connectionState = line.split(':').slice(1).join(':').trim();
-      if (line.includes('Remote Track:')) panel.remoteTrack = line.split(':').slice(1).join(':').trim();
-      if (line.includes('Candidate Type:')) panel.candidateType = line.split(':').slice(1).join(':').trim();
-      if (line.includes('Secure Context:')) panel.secureContext = line.split(':').slice(1).join(':').trim();
-      if (line.includes('Socket Connected:')) panel.socketConnected = line.split(':').slice(1).join(':').trim();
+      if (line.includes('signalingState:')) panel.signalingState = line.split(':').slice(1).join(':').trim();
+      if (line.includes('iceGatheringState:')) panel.iceGatheringState = line.split(':').slice(1).join(':').trim();
+      if (line.includes('iceConnectionState:')) panel.iceConnectionState = line.split(':').slice(1).join(':').trim();
+      if (line.includes('connectionState:')) panel.connectionState = line.split(':').slice(1).join(':').trim();
+      if (line.includes('selectedCandidateType:')) panel.candidateType = line.split(':').slice(1).join(':').trim();
+      if (line.includes('isSecureContext:')) panel.secureContext = line.split(':').slice(1).join(':').trim();
+      if (line.includes('socketConnected:')) panel.socketConnected = line.split(':').slice(1).join(':').trim();
     }
 
     // Local preview uses muted attribute. Remote video does not.
@@ -245,6 +244,7 @@ async function ensureScheduledSession() {
       description: 'Runtime verification call',
       type: 'ONE_TO_ONE',
       scheduledAt,
+      durationMinutes: 60,
       mentorProfileId: creds.mentorProfileId,
     }),
   }).then((r) => r.json());

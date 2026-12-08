@@ -8,6 +8,12 @@ const setIO = (io) => {
   ioInstance = io;
 };
 
+const emitNotification = (notification) => {
+  if (ioInstance && notification) {
+    ioInstance.to(`user:${notification.userId}`).emit(SOCKET_EVENTS.NOTIFICATION, notification);
+  }
+};
+
 const getUserNotifications = async (userId, page, limit) => {
   return notificationRepo.getUserNotifications(userId, page, limit);
 };
@@ -27,14 +33,16 @@ const markAllNotificationsRead = async (userId) => {
   return notificationRepo.markAllRead(userId);
 };
 
-const createNotification = async ({ userId, type, title, body, data }) => {
-  const notification = await notificationRepo.createNotification({ userId, type, title, body, data });
-  
-  // Emit real-time notification to the user if they're online
-  if (ioInstance) {
-    ioInstance.to(`user:${userId}`).emit(SOCKET_EVENTS.NOTIFICATION, notification);
+const createNotification = async ({ userId, type, title, body, data, tx = null, deferEmit = false }) => {
+  const notification = await notificationRepo.createNotification(
+    { userId, type, title, body, data },
+    tx || undefined
+  );
+
+  if (!deferEmit) {
+    emitNotification(notification);
   }
-  
+
   return notification;
 };
 
@@ -46,10 +54,10 @@ const handleMessageNotification = async ({ senderId, recipientId, conversationId
   if (!isViewing) {
     const sender = await prisma.user.findUnique({
       where: { id: senderId },
-      select: { fullName: true }
+      select: { fullName: true },
     });
 
-    const bodySnippet = content 
+    const bodySnippet = content
       ? `${sender?.fullName || 'Someone'}: ${content.trim().substring(0, 40)}${content.trim().length > 40 ? '...' : ''}`
       : `${sender?.fullName || 'Someone'} sent you a message`;
 
@@ -69,6 +77,7 @@ module.exports = {
   markNotificationRead,
   markAllNotificationsRead,
   createNotification,
+  emitNotification,
   handleMessageNotification,
   setIO,
 };

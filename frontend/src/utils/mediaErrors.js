@@ -56,7 +56,12 @@ export async function safeGetUserMedia(constraints = { video: true, audio: true 
   try {
     return await navigator.mediaDevices.getUserMedia(constraints);
   } catch (err) {
-    if (isMobile && constraints.video && err.name === 'NotAllowedError') {
+    const canFallbackAudio =
+      constraints.video &&
+      (err.name === 'NotFoundError' ||
+        err.name === 'NotReadableError' ||
+        (isMobile && err.name === 'NotAllowedError'));
+    if (canFallbackAudio) {
       try {
         return await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
       } catch {

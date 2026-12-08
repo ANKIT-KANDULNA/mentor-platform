@@ -74,4 +74,21 @@ const getIO = () => {
   return ioInstance;
 };
 
-module.exports = { initializeSocket, getIO };
+const closeSocket = async () => {
+  if (!ioInstance) return;
+  const current = ioInstance;
+  ioInstance = null;
+
+  if (current.sweeperInterval) {
+    clearInterval(current.sweeperInterval);
+    current.sweeperInterval = null;
+  }
+
+  await new Promise((resolve) => current.close(() => resolve()));
+  await Promise.allSettled([
+    current.pubClient?.isOpen ? current.pubClient.quit() : Promise.resolve(),
+    current.subClient?.isOpen ? current.subClient.quit() : Promise.resolve(),
+  ]);
+};
+
+module.exports = { initializeSocket, getIO, closeSocket };

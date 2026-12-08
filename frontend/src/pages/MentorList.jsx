@@ -25,15 +25,12 @@ export default function MentorList() {
     setLoading(true);
     setError('');
     try {
-      const filters = {};
+      const filters = { limit: 50, sortBy: sort };
       if (search) filters.search = search;
       if (branch) filters.branch = branch;
-      if (selectedTags.length) filters.tag = selectedTags[0];
+      if (selectedTags.length) filters.tags = selectedTags.join(',');
       const data = await getMentors(filters);
-      let result = data.data || [];
-      if (sort === 'price_asc') result = [...result].sort((a, b) => (a.hourlyRate || 0) - (b.hourlyRate || 0));
-      if (sort === 'price_desc') result = [...result].sort((a, b) => (b.hourlyRate || 0) - (a.hourlyRate || 0));
-      setMentors(result);
+      setMentors(data.data || []);
     } catch (err) {
       console.error('Failed to fetch mentors:', err.message);
       setError(err.message || 'Failed to load mentors');

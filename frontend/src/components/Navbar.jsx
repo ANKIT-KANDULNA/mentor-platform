@@ -85,7 +85,7 @@ export default function Navbar() {
         case 'SESSION_REMINDER':
           return '/sessions';
         case 'REVIEW_RECEIVED':
-          return '/profile';
+          return data.mentorProfileId ? `/mentors/${data.mentorProfileId}` : '/dashboard';
         case 'SYSTEM':
         default:
           return '/dashboard';

@@ -11,30 +11,24 @@ const createSession = async (data) => {
 };
 
 const getSessions = async (userId, role, filters = {}, page = 1, limit = 100) => {
-  const skip = (page - 1) * limit;
+  const safePage = Number.isInteger(page) && page > 0 ? page : 1;
+  const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 100;
+  const skip = (safePage - 1) * safeLimit;
   const where = {};
 
-  // Role-specific filtering
   if (role === 'MENTOR') {
-    // Mentors see sessions they created or are scheduled with their profile
-    where.OR = [
-      { creatorId: userId },
-      { mentorProfile: { userId } },
-    ];
+    where.OR = [{ creatorId: userId }, { mentorProfile: { userId } }];
   } else if (role === 'STUDENT') {
-    // Students see sessions they created or sessions they have joined
     where.OR = [
       { creatorId: userId },
       { participants: { some: { userId, leftAt: null } } },
     ];
   }
 
-  // Filter by status if provided
   if (filters.status) {
     where.status = filters.status;
   }
 
-  // Filter by upcoming if requested
   if (filters.upcoming === 'true') {
     where.scheduledAt = { gte: new Date() };
     where.status = 'SCHEDULED';
@@ -53,7 +47,7 @@ const getSessions = async (userId, role, filters = {}, page = 1, limit = 100) =>
       },
       orderBy: { scheduledAt: 'asc' },
       skip,
-      take: limit,
+      take: safeLimit,
     }),
     prisma.session.count({ where }),
   ]);
@@ -74,9 +68,16 @@ const getSessionById = async (sessionId) => {
   });
 };
 
-const addParticipant = async (sessionId, userId) => {
-  return prisma.sessionParticipant.create({
-    data: {
+const addParticipant = async (sessionId, userId, dbClient = prisma) => {
+  return dbClient.sessionParticipant.upsert({
+    where: {
+      userId_sessionId: { userId, sessionId },
+    },
+    update: {
+      leftAt: null,
+      joinedAt: new Date(),
+    },
+    create: {
       sessionId,
       userId,
     },

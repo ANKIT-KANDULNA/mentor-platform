@@ -5,6 +5,18 @@ const AppError = require('../src/utils/AppError');
 
 const prisma = new PrismaClient();
 
+const getNextMondayStr = () => {
+  const now = new Date();
+  const daysUntilMonday = ((1 - now.getDay() + 7) % 7) || 7;
+  const nextMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntilMonday);
+  const y = nextMonday.getFullYear();
+  const m = String(nextMonday.getMonth() + 1).padStart(2, '0');
+  const d = String(nextMonday.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const NEXT_MONDAY_STR = getNextMondayStr();
+
 describe('Session Availability & Flexible Joining Tests', () => {
   let testUser;
   let testMentorProfile;
@@ -135,7 +147,7 @@ describe('Session Availability & Flexible Joining Tests', () => {
     });
 
     it('should generate correct slots for 30-minute duration', async () => {
-      const result = await mentorService.getAvailableSlots(testMentorProfile.id, '2026-09-07', 30); // 2026-09-07 is Monday
+      const result = await mentorService.getAvailableSlots(testMentorProfile.id, NEXT_MONDAY_STR, 30);
       expect(result.slots.length).toBe(6);
       expect(result.slots[0]).toEqual({
         startTime: '09:00',
@@ -150,14 +162,14 @@ describe('Session Availability & Flexible Joining Tests', () => {
     });
 
     it('should generate correct slots for 60-minute duration', async () => {
-      const result = await mentorService.getAvailableSlots(testMentorProfile.id, '2026-09-07', 60);
+      const result = await mentorService.getAvailableSlots(testMentorProfile.id, NEXT_MONDAY_STR, 60);
       expect(result.slots.length).toBe(5); // 09:00-10:00, 09:30-10:30, 10:00-11:00, 10:30-11:30, 11:00-12:00
       expect(result.slots[0].endTime).toBe('10:00');
       expect(result.slots[4].endTime).toBe('12:00');
     });
 
     it('should generate correct slots for 90-minute duration', async () => {
-      const result = await mentorService.getAvailableSlots(testMentorProfile.id, '2026-09-07', 90);
+      const result = await mentorService.getAvailableSlots(testMentorProfile.id, NEXT_MONDAY_STR, 90);
       expect(result.slots.length).toBe(4); // 09:00-10:30, 09:30-11:00, 10:00-11:30, 10:30-12:00
       expect(result.slots[3].endTime).toBe('12:00');
     });
@@ -174,8 +186,8 @@ describe('Session Availability & Flexible Joining Tests', () => {
     });
 
     it('should block booked intervals from slots list', async () => {
-      // Book a session: 10:30 -> 11:30 (60 minutes)
-      const scheduledAt = new Date('2026-09-07T10:30:00');
+      // Book a session: 10:30 -> 11:30 (60 minutes) IST
+      const scheduledAt = new Date(`${NEXT_MONDAY_STR}T10:30:00+05:30`);
       await prisma.session.create({
         data: {
           title: 'Test Session',
@@ -189,7 +201,7 @@ describe('Session Availability & Flexible Joining Tests', () => {
       });
 
       // Get slots for 60 minutes
-      const result = await mentorService.getAvailableSlots(testMentorProfile.id, '2026-09-07', 60);
+      const result = await mentorService.getAvailableSlots(testMentorProfile.id, NEXT_MONDAY_STR, 60);
       // Candidates:
       // 09:00-10:00 (Valid)
       // 09:30-10:30 (Valid - ends exactly at 10:30)
@@ -205,7 +217,7 @@ describe('Session Availability & Flexible Joining Tests', () => {
     });
 
     it('should successfully create a new booking using the service layer', async () => {
-      const scheduledAt = new Date('2026-09-07T09:00:00');
+      const scheduledAt = new Date(`${NEXT_MONDAY_STR}T09:00:00+05:30`);
       const session = await sessionService.createSession(studentUser, {
         title: 'Mock Career Review',
         description: 'Review my resume and goals',

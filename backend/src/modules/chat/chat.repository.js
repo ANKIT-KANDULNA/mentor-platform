@@ -2,10 +2,8 @@ const prisma = require('../../db/prisma');
 const AppError = require('../../utils/AppError');
 
 const findOrCreateConversation = async (userId1, userId2) => {
-  // Sort user IDs to enforce userAId < userBId logic (database unique constraint @@unique([userAId, userBId]))
   const [userAId, userBId] = userId1 < userId2 ? [userId1, userId2] : [userId2, userId1];
 
-  // Check if conversation exists
   let conversation = await prisma.conversation.findUnique({
     where: {
       userAId_userBId: { userAId, userBId },
@@ -17,38 +15,47 @@ const findOrCreateConversation = async (userId1, userId2) => {
   });
 
   if (!conversation) {
-    // Verify the other user exists first
     const otherUser = await prisma.user.findUnique({
       where: { id: userId2 },
+      select: { id: true, isActive: true, deletedAt: true },
     });
-    if (!otherUser) {
+    if (!otherUser || !otherUser.isActive || otherUser.deletedAt) {
       throw new AppError('The user you are trying to message does not exist', 404);
     }
 
-    // Create a new conversation
-    conversation = await prisma.conversation.create({
-      data: {
-        userAId,
-        userBId,
-      },
-      include: {
-        userA: { select: { id: true, fullName: true, role: true } },
-        userB: { select: { id: true, fullName: true, role: true } },
-      },
-    });
+    try {
+      conversation = await prisma.conversation.create({
+        data: { userAId, userBId },
+        include: {
+          userA: { select: { id: true, fullName: true, role: true } },
+          userB: { select: { id: true, fullName: true, role: true } },
+        },
+      });
+    } catch (err) {
+      if (err.code === 'P2002') {
+        conversation = await prisma.conversation.findUnique({
+          where: { userAId_userBId: { userAId, userBId } },
+          include: {
+            userA: { select: { id: true, fullName: true, role: true } },
+            userB: { select: { id: true, fullName: true, role: true } },
+          },
+        });
+      } else {
+        throw err;
+      }
+    }
   }
 
   return conversation;
 };
 
 const getUserConversations = async (userId, page = 1, limit = 20) => {
-  const skip = (page - 1) * limit;
-  
+  const safePage = Number.isInteger(page) && page > 0 ? page : 1;
+  const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 20;
+  const skip = (safePage - 1) * safeLimit;
+
   const where = {
-    OR: [
-      { userAId: userId },
-      { userBId: userId },
-    ],
+    OR: [{ userAId: userId }, { userBId: userId }],
   };
 
   const [conversations, total] = await Promise.all([
@@ -58,30 +65,33 @@ const getUserConversations = async (userId, page = 1, limit = 20) => {
         userA: { select: { id: true, fullName: true, role: true } },
         userB: { select: { id: true, fullName: true, role: true } },
       },
-      orderBy: {
-        updatedAt: 'desc',
-      },
+      orderBy: [{ lastMsgAt: { sort: 'desc', nulls: 'last' } }, { updatedAt: 'desc' }],
       skip,
-      take: limit,
+      take: safeLimit,
     }),
     prisma.conversation.count({ where }),
   ]);
 
-  const conversationsWithUnread = await Promise.all(
-    conversations.map(async (conv) => {
-      const unreadCount = await prisma.message.count({
-        where: {
-          conversationId: conv.id,
-          senderId: { not: userId },
-          isRead: false,
-        },
-      });
-      return {
-        ...conv,
-        unreadCount,
-      };
-    })
-  );
+  if (conversations.length === 0) {
+    return { conversations: [], total };
+  }
+
+  const convIds = conversations.map((c) => c.id);
+  const unreadGroups = await prisma.message.groupBy({
+    by: ['conversationId'],
+    where: {
+      conversationId: { in: convIds },
+      senderId: { not: userId },
+      isRead: false,
+    },
+    _count: { _all: true },
+  });
+
+  const unreadMap = new Map(unreadGroups.map((g) => [g.conversationId, g._count._all]));
+  const conversationsWithUnread = conversations.map((conv) => ({
+    ...conv,
+    unreadCount: unreadMap.get(conv.id) || 0,
+  }));
 
   return { conversations: conversationsWithUnread, total };
 };
@@ -93,8 +103,9 @@ const findConversationById = async (conversationId) => {
 };
 
 const getMessages = async (conversationId, page = 1, limit = 30) => {
-  const skip = (page - 1) * limit;
-
+  const safePage = Number.isInteger(page) && page > 0 ? page : 1;
+  const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 30;
+  const skip = (safePage - 1) * safeLimit;
   const where = { conversationId };
 
   const [messages, total] = await Promise.all([
@@ -103,22 +114,18 @@ const getMessages = async (conversationId, page = 1, limit = 30) => {
       include: {
         sender: { select: { id: true, fullName: true } },
       },
-      orderBy: {
-        createdAt: 'desc',
-      },
+      orderBy: { createdAt: 'desc' },
       skip,
-      take: limit,
+      take: safeLimit,
     }),
     prisma.message.count({ where }),
   ]);
 
-  // Reverse messages so they are in chronological order (oldest to newest) for front-end consumption
   return { messages: messages.reverse(), total };
 };
 
 const createMessage = async ({ conversationId, senderId, content }) => {
   return prisma.$transaction(async (tx) => {
-    // Create the message
     const message = await tx.message.create({
       data: {
         conversationId,
@@ -130,7 +137,6 @@ const createMessage = async ({ conversationId, senderId, content }) => {
       },
     });
 
-    // Update conversation last message details
     await tx.conversation.update({
       where: { id: conversationId },
       data: {
@@ -144,16 +150,13 @@ const createMessage = async ({ conversationId, senderId, content }) => {
 };
 
 const markMessageRead = async (messageId, userId) => {
-  // Ensure the user marking it read is part of the conversation but did NOT send the message
   return prisma.message.updateMany({
     where: {
       id: messageId,
+      isRead: false,
       senderId: { not: userId },
       conversation: {
-        OR: [
-          { userAId: userId },
-          { userBId: userId },
-        ],
+        OR: [{ userAId: userId }, { userBId: userId }],
       },
     },
     data: {

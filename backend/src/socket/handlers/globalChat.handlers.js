@@ -6,13 +6,16 @@ const setupGlobalChatSocket = (io, socket) => {
 
   socket.on(SOCKET_EVENTS.JOIN_GLOBAL, () => {
     socket.join('global-chat');
-    console.log(`User ${userId} joined global chat`);
   });
 
-  socket.on(SOCKET_EVENTS.SEND_GLOBAL, async ({ content }, callback) => {
+  socket.on(SOCKET_EVENTS.SEND_GLOBAL, async (payload, callback) => {
+    const { content } = payload || {};
     try {
-      if (!content || content.trim().length === 0) {
+      if (typeof content !== 'string' || content.trim().length === 0) {
         return callback?.({ success: false, error: 'Empty message' });
+      }
+      if (content.trim().length > 5000) {
+        return callback?.({ success: false, error: 'Message exceeds 5000 characters' });
       }
 
       const message = await prisma.globalMessage.create({
@@ -23,7 +26,7 @@ const setupGlobalChatSocket = (io, socket) => {
       io.to('global-chat').emit(SOCKET_EVENTS.GLOBAL_MESSAGE, message);
       callback?.({ success: true });
     } catch (error) {
-      console.error('Global chat error:', error);
+      console.error('Global chat error:', error.message);
       callback?.({ success: false, error: 'Failed to send message' });
     }
   });

@@ -3,15 +3,14 @@ const communityService = require('../../modules/community/community.service');
 const SOCKET_EVENTS = require('../../constants/events');
 const { setSocketActiveCommunity, deleteSocketActiveCommunity } = require('../../redis/activeConversation');
 
-/**
- * Handles real-time community messaging.
- * Each community gets its own socket room: `community:<communityId>`
- */
 const setupCommunitySocket = (io, socket) => {
   const userId = socket.data.user.id;
 
-  // Join a community room (verify membership first)
-  socket.on(SOCKET_EVENTS.JOIN_COMMUNITY, async ({ communityId }, callback) => {
+  socket.on(SOCKET_EVENTS.JOIN_COMMUNITY, async (payload, callback) => {
+    const { communityId } = payload || {};
+    if (!communityId) {
+      return callback?.({ success: false, error: 'Community ID is required' });
+    }
     try {
       const membership = await communityRepo.getMembership(userId, communityId);
       if (!membership) {
@@ -20,41 +19,44 @@ const setupCommunitySocket = (io, socket) => {
 
       const room = `community:${communityId}`;
       socket.join(room);
-      console.log(`User ${userId} joined community room ${communityId}`);
       callback?.({ success: true });
     } catch (error) {
-      console.error('JOIN_COMMUNITY error:', error);
+      console.error('JOIN_COMMUNITY error:', error.message);
       callback?.({ success: false, error: 'Failed to join community room' });
     }
   });
 
-  // Leave a community room
-  socket.on(SOCKET_EVENTS.LEAVE_COMMUNITY, ({ communityId }) => {
-    const room = `community:${communityId}`;
-    socket.leave(room);
-    console.log(`User ${userId} left community room ${communityId}`);
+  socket.on(SOCKET_EVENTS.LEAVE_COMMUNITY, async (payload) => {
+    const { communityId } = payload || {};
+    if (communityId) {
+      socket.leave(`community:${communityId}`);
+    }
+    await deleteSocketActiveCommunity(socket.id).catch(() => null);
   });
 
-  // Focus community
-  socket.on(SOCKET_EVENTS.FOCUS_COMMUNITY, async ({ communityId }) => {
+  socket.on(SOCKET_EVENTS.FOCUS_COMMUNITY, async (payload) => {
+    const { communityId } = payload || {};
     try {
       if (communityId) {
+        const membership = await communityRepo.getMembership(userId, communityId);
+        if (!membership) return;
         await setSocketActiveCommunity(socket.id, communityId);
-        console.log(`User ${userId} focused community: ${communityId}`);
       } else {
         await deleteSocketActiveCommunity(socket.id);
-        console.log(`User ${userId} unfocused community`);
       }
     } catch (err) {
       console.error('FOCUS_COMMUNITY error:', err.message);
     }
   });
 
-  // Send a message to a community
-  socket.on(SOCKET_EVENTS.SEND_COMMUNITY_MSG, async ({ communityId, content }, callback) => {
+  socket.on(SOCKET_EVENTS.SEND_COMMUNITY_MSG, async (payload, callback) => {
+    const { communityId, content } = payload || {};
     try {
-      if (!content || content.trim().length === 0) {
+      if (!communityId || typeof content !== 'string' || content.trim().length === 0) {
         return callback?.({ success: false, error: 'Empty message' });
+      }
+      if (content.trim().length > 5000) {
+        return callback?.({ success: false, error: 'Message exceeds 5000 characters' });
       }
 
       const message = await communityService.createCommunityMessage({
@@ -65,8 +67,8 @@ const setupCommunitySocket = (io, socket) => {
 
       callback?.({ success: true, messageId: message.id });
     } catch (error) {
-      console.error('SEND_COMMUNITY_MSG error:', error);
-      callback?.({ success: false, error: 'Failed to send message' });
+      console.error('SEND_COMMUNITY_MSG error:', error.message);
+      callback?.({ success: false, error: error.message || 'Failed to send message' });
     }
   });
 };

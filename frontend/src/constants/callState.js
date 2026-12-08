@@ -26,12 +26,14 @@ const TRANSITIONS = {
   [CallState.ACCEPTED]: [
     CallState.NEGOTIATING,
     CallState.CONNECTING,
+    CallState.CONNECTED,
     CallState.FAILED,
     CallState.ENDING,
     CallState.ENDED,
   ],
   [CallState.NEGOTIATING]: [
     CallState.CONNECTING,
+    CallState.CONNECTED,
     CallState.FAILED,
     CallState.ENDING,
     CallState.ENDED,

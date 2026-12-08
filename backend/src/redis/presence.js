@@ -1,6 +1,17 @@
 const { redisClient } = require('./client');
 const { CACHE_KEYS, CACHE_TTL } = require('../constants/cacheKeys');
 
+const REMOVE_SOCKET_LUA = `
+  redis.call('SREM', KEYS[1], ARGV[1])
+  local count = redis.call('SCARD', KEYS[1])
+  if count == 0 then
+    redis.call('DEL', KEYS[1])
+  else
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+  end
+  return count
+`;
+
 const setUserOnline = async (userId, socketId) => {
   const key = CACHE_KEYS.ONLINE_USER(userId);
   await redisClient.sAdd(key, socketId);
@@ -10,14 +21,10 @@ const setUserOnline = async (userId, socketId) => {
 const setUserOffline = async (userId, socketId) => {
   const key = CACHE_KEYS.ONLINE_USER(userId);
   if (socketId) {
-    await redisClient.sRem(key, socketId);
-    // Refresh expiration of the remaining set
-    const count = await redisClient.sCard(key);
-    if (count === 0) {
-      await redisClient.del(key);
-    } else {
-      await redisClient.expire(key, CACHE_TTL.ONLINE_STATUS);
-    }
+    await redisClient.eval(REMOVE_SOCKET_LUA, {
+      keys: [key],
+      arguments: [socketId, String(CACHE_TTL.ONLINE_STATUS)],
+    });
   } else {
     await redisClient.del(key);
   }
@@ -29,6 +36,9 @@ const isUserOnline = async (userId) => {
 };
 
 const getOnlineUsers = async (userIds) => {
+  if (!Array.isArray(userIds) || userIds.length === 0) {
+    return [];
+  }
   const pipeline = redisClient.multi();
   userIds.forEach((id) => pipeline.sCard(CACHE_KEYS.ONLINE_USER(id)));
   const results = await pipeline.exec();

@@ -1,6 +1,7 @@
-const { standardLimiter, authLimiter } = require('../config/rateLimit');
+const { standardLimiter, authLimiter, refreshLimiter } = require('../config/rateLimit');
 
 module.exports = {
   standardLimiter,
   authLimiter,
+  refreshLimiter,
 };

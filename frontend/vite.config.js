@@ -47,11 +47,12 @@ export default defineConfig(({ mode }) => {
       https,
       proxy: {
         '/api': {
-          target: 'http://localhost:5000',
+          target: process.env.VITE_BACKEND_URL || 'http://localhost:5000',
           changeOrigin: true,
         },
         '/socket.io': {
-          target: 'http://localhost:5000',
+          target: process.env.VITE_BACKEND_URL || 'http://localhost:5000',
+          changeOrigin: true,
           ws: true,
         },
       },

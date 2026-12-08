@@ -332,6 +332,7 @@ enum CallStatus {
   MISSED
   ANSWERED
   ENDED
+  FAILED
 }
 
 model CallLog {
@@ -340,8 +341,9 @@ model CallLog {
   status      CallStatus @default(INITIATED)
   startedAt   DateTime   @default(now())
   answeredAt  DateTime?
+  connectedAt DateTime?
   endedAt     DateTime?
-  durationSec Int?       // seconds from answeredAt to endedAt
+  durationSec Int?       // seconds from connectedAt (or answeredAt) to endedAt
 
   callerId    String
   calleeId    String

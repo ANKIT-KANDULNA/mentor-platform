@@ -1,93 +1,100 @@
 const userRepo = require('./user.repository');
-const mentorRepo = require('../mentor/mentor.repository');
+const mentorService = require('../mentor/mentor.service');
 const AppError = require('../../utils/AppError');
 const { getCache, setCache, deleteCache } = require('../../redis/cache');
 const { CACHE_KEYS, CACHE_TTL } = require('../../constants/cacheKeys');
 
 const getUserProfile = async (userId) => {
   const cacheKey = CACHE_KEYS.USER_PROFILE(userId);
-  
-  // Try caching
-  try {
-    const cached = await getCache(cacheKey);
-    if (cached) return cached;
-  } catch (err) {
-    console.error('Redis cache get error:', err.message);
-  }
+
+  const cached = await getCache(cacheKey);
+  if (cached) return cached;
 
   const user = await userRepo.getUserById(userId);
-  if (!user) {
+  if (!user || !user.isActive || user.deletedAt) {
     throw new AppError('User not found', 404);
   }
 
-  // Sanitise password
-  delete user.passwordHash;
+  const sanitized = { ...user };
+  delete sanitized.deletedAt;
 
-  try {
-    await setCache(cacheKey, user, CACHE_TTL.USER_PROFILE);
-  } catch (err) {
-    console.error('Redis cache set error:', err.message);
-  }
-
-  return user;
+  await setCache(cacheKey, sanitized, CACHE_TTL.USER_PROFILE);
+  return sanitized;
 };
 
 const updateProfile = async (userId, data) => {
   const user = await userRepo.getUserById(userId);
-  if (!user) {
+  if (!user || !user.isActive || user.deletedAt) {
     throw new AppError('User not found', 404);
   }
 
   const { fullName, email, studentProfile, mentorProfile } = data;
 
-  // Perform updates
-  if (fullName || email) {
+  if (fullName !== undefined || email !== undefined) {
     const userUpdate = {};
-    if (fullName) userUpdate.fullName = fullName;
-    if (email) userUpdate.email = email;
-    await userRepo.updateUser(userId, userUpdate);
+    if (fullName !== undefined) userUpdate.fullName = fullName.trim();
+    if (email !== undefined && email !== user.email) {
+      userUpdate.email = email.trim().toLowerCase();
+      userUpdate.isVerified = false;
+    }
+    if (Object.keys(userUpdate).length > 0) {
+      try {
+        await userRepo.updateUser(userId, userUpdate);
+      } catch (err) {
+        if (err.code === 'P2002') {
+          throw new AppError('Email already in use', 409);
+        }
+        throw err;
+      }
+    }
   }
 
   if (user.role === 'MENTOR' && mentorProfile) {
-    await mentorRepo.updateMentorProfile(userId, mentorProfile);
+    // Reuse mentorService.updateProfile so protected fields & published-profile rules are enforced
+    await mentorService.updateProfile(userId, mentorProfile);
   } else if (user.role === 'STUDENT' && studentProfile) {
-    await userRepo.updateStudentProfile(userId, studentProfile);
+    const safeStudentData = {};
+    if (studentProfile.currentClass !== undefined) safeStudentData.currentClass = studentProfile.currentClass;
+    if (studentProfile.interestedBranch !== undefined) safeStudentData.interestedBranch = studentProfile.interestedBranch;
+    if (studentProfile.targetExam !== undefined) safeStudentData.targetExam = studentProfile.targetExam;
+    if (studentProfile.city !== undefined) safeStudentData.city = studentProfile.city;
+    if (Object.keys(safeStudentData).length > 0) {
+      await userRepo.updateStudentProfile(userId, safeStudentData);
+    }
   }
 
-  // Invalidate Redis cache
-  const cacheKey = CACHE_KEYS.USER_PROFILE(userId);
-  await deleteCache(cacheKey).catch(() => null);
-
-  // Return fresh profile
+  await deleteCache(CACHE_KEYS.USER_PROFILE(userId));
   return getUserProfile(userId);
 };
 
 const updateSettings = async (userId, settingsData) => {
   const user = await userRepo.getUserById(userId);
-  if (!user) {
+  if (!user || !user.isActive || user.deletedAt) {
     throw new AppError('User not found', 404);
   }
 
-  await userRepo.updateUserSettings(userId, settingsData);
+  const safeSettings = {};
+  if (settingsData.emailNotifications !== undefined) safeSettings.emailNotifications = settingsData.emailNotifications;
+  if (settingsData.pushNotifications !== undefined) safeSettings.pushNotifications = settingsData.pushNotifications;
+  if (settingsData.showOnlineStatus !== undefined) safeSettings.showOnlineStatus = settingsData.showOnlineStatus;
+  if (settingsData.theme !== undefined) safeSettings.theme = settingsData.theme;
 
-  // Invalidate Redis cache
-  const cacheKey = CACHE_KEYS.USER_PROFILE(userId);
-  await deleteCache(cacheKey).catch(() => null);
+  if (Object.keys(safeSettings).length > 0) {
+    await userRepo.updateUserSettings(userId, safeSettings);
+  }
 
+  await deleteCache(CACHE_KEYS.USER_PROFILE(userId));
   return getUserProfile(userId);
 };
 
 const deactivateAccount = async (userId) => {
   const user = await userRepo.getUserById(userId);
-  if (!user) {
+  if (!user || user.deletedAt) {
     throw new AppError('User not found', 404);
   }
 
   await userRepo.softDeleteUser(userId);
-
-  // Invalidate Redis cache
-  const cacheKey = CACHE_KEYS.USER_PROFILE(userId);
-  await deleteCache(cacheKey).catch(() => null);
+  await deleteCache(CACHE_KEYS.USER_PROFILE(userId));
 };
 
 module.exports = {

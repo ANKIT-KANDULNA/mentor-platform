@@ -13,6 +13,7 @@ const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
 const authRepository = require("../src/modules/auth/auth.repository");
 const authService = require("../src/modules/auth/auth.service");
+const { generateRefreshToken } = require("../src/utils/token");
 const AppError = require("../src/utils/AppError");
 
 const prisma = new PrismaClient();
@@ -44,12 +45,12 @@ describe("Auth Service - Refresh Token", () => {
       },
     });
 
-    // Create active refresh token
+    // Create active refresh token (valid signed JWT with unique jti)
     const activeTokenExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     testRefreshToken = await prisma.refreshToken.create({
       data: {
         userId: testUser.id,
-        token: "active-test-token-" + Date.now(),
+        token: generateRefreshToken({ id: testUser.id }),
         expiresAt: activeTokenExpiry,
         isRevoked: false,
       },
@@ -60,7 +61,7 @@ describe("Auth Service - Refresh Token", () => {
     expiredRefreshToken = await prisma.refreshToken.create({
       data: {
         userId: testUser.id,
-        token: "expired-test-token-" + Date.now(),
+        token: generateRefreshToken({ id: testUser.id }),
         expiresAt: expiredTokenExpiry,
         isRevoked: false,
       },
@@ -71,7 +72,7 @@ describe("Auth Service - Refresh Token", () => {
     revokedRefreshToken = await prisma.refreshToken.create({
       data: {
         userId: testUser.id,
-        token: "revoked-test-token-" + Date.now(),
+        token: generateRefreshToken({ id: testUser.id }),
         expiresAt: revokedTokenExpiry,
         isRevoked: true,
       },
@@ -132,7 +133,7 @@ describe("Auth Service - Refresh Token", () => {
       const freshToken = await prisma.refreshToken.create({
         data: {
           userId: testUser.id,
-          token: "concurrent-test-token-" + Date.now(),
+          token: generateRefreshToken({ id: testUser.id }),
           expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
           isRevoked: false,
         },
@@ -164,7 +165,7 @@ describe("Auth Service - Refresh Token", () => {
       const freshToken = await prisma.refreshToken.create({
         data: {
           userId: testUser.id,
-          token: "normal-rotation-token-" + Date.now(),
+          token: generateRefreshToken({ id: testUser.id }),
           expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
           isRevoked: false,
         },
