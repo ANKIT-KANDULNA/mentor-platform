@@ -67,6 +67,12 @@ const shutdown = async (exitCode = 0) => {
   isShuttingDown = true;
 
   console.log('Shutting down gracefully...');
+  const forceExitTimer = setTimeout(() => {
+    console.error('Graceful shutdown timed out; forcing exit.');
+    process.exit(exitCode);
+  }, 5000);
+  forceExitTimer.unref();
+
   try {
     await Promise.allSettled([
       closeEmailWorker(),

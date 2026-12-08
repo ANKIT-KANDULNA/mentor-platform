@@ -3,6 +3,10 @@
 # Exit immediately if a command exits with a non-zero status
 set -e
 
+if [ -z "${DIRECT_URL:-}" ] && [ -n "${DATABASE_URL:-}" ]; then
+  export DIRECT_URL="$DATABASE_URL"
+fi
+
 MAX_RETRIES="${MIGRATE_MAX_RETRIES:-10}"
 RETRY_DELAY="${MIGRATE_RETRY_DELAY_SEC:-3}"
 ATTEMPT=1
