@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import { getSocket } from "../socket/socket";
+import { getSocket, setActiveCallFlag } from "../socket/socket";
 import { useAuthStore } from "../store/useAuthStore";
 import { CallState, canTransition, isLiveMedia, isPreConnect } from "../constants/callState";
 import { buildIceServers, getSelectedIceCandidateType } from "../utils/iceServers";
@@ -250,6 +250,7 @@ export default function VideoCall({
     if (!connectedEmittedRef.current && callIdRef.current) {
       connectedEmittedRef.current = true;
       const socket = getSocket();
+      socket?.emit("webrtc:call-connected", { callId: callIdRef.current });
       socket?.emit("webrtc:connected", { callId: callIdRef.current });
     }
     refreshDiagnostics();
@@ -341,12 +342,21 @@ export default function VideoCall({
   createPeerConnectionRef.current = createPeerConnection;
 
   useEffect(() => {
+    setActiveCallFlag(true);
+    return () => setActiveCallFlag(false);
+  }, []);
+
+  useEffect(() => {
     if (!remoteConnected) return;
     const el = remoteVideoRef.current;
     const stream = remoteStreamRef.current;
-    if (el && stream && el.srcObject !== stream) {
-      el.srcObject = stream;
-      el.play?.().catch(() => {});
+    if (el && stream) {
+      if (el.srcObject !== stream) {
+        el.srcObject = stream;
+      }
+      el.play?.().catch(() => {
+        setCallError((prev) => prev || "Click video area to enable remote audio/video playback.");
+      });
     }
   }, [remoteConnected]);
 
@@ -467,6 +477,9 @@ export default function VideoCall({
         armAcceptWait();
         refreshDiagnostics();
       } catch (err) {
+        if (incomingCallId) {
+          socket.emit("webrtc:call-rejected", { callId: incomingCallId });
+        }
         setCallError(mediaErrorMessage(err, { isMobile }));
         transitionTo(CallState.FAILED);
       }
@@ -491,6 +504,9 @@ export default function VideoCall({
         armNegotiateTimeout();
         refreshDiagnostics();
       } catch (err) {
+        if (incomingCallId) {
+          socket.emit("webrtc:call-rejected", { callId: incomingCallId });
+        }
         setCallError(mediaErrorMessage(err, { isMobile }));
         transitionTo(CallState.FAILED);
       }
@@ -588,6 +604,15 @@ export default function VideoCall({
     };
 
     const onCallError = ({ message }) => {
+      clearTimer(acceptTimerRef);
+      clearTimer(negotiateTimerRef);
+      clearTimer(recoveryTimerRef);
+      stopCountdown();
+      stopLocalTracks();
+      if (pcRef.current) {
+        pcRef.current.close();
+        pcRef.current = null;
+      }
       setCallError(message || "Call failed. Please try again.");
       transitionTo(CallState.FAILED);
     };
@@ -632,6 +657,10 @@ export default function VideoCall({
     return () => {
       isMounted = false;
       clearTimeout(startId);
+      clearTimer(acceptTimerRef);
+      clearTimer(negotiateTimerRef);
+      clearTimer(recoveryTimerRef);
+      stopCountdown();
       window.removeEventListener("pagehide", onPageHide);
       socket.off("webrtc:call-initiated", onCallInitiated);
       socket.off("webrtc:call-accepted", onCallAccepted);
@@ -644,11 +673,12 @@ export default function VideoCall({
       socket.off("webrtc:chat-message", onChatMessage);
       if (callIdRef.current && !endingRef.current) {
         socket.emit("webrtc:call-ended", { callId: callIdRef.current });
-        stopLocalTracks();
-        if (pcRef.current) {
-          pcRef.current.close();
-          pcRef.current = null;
-        }
+      }
+      endingRef.current = true;
+      stopLocalTracks();
+      if (pcRef.current) {
+        pcRef.current.close();
+        pcRef.current = null;
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -671,7 +701,9 @@ export default function VideoCall({
   const restoreCamera = async () => {
     const camStream = await safeGetUserMedia({ video: true, audio: false }, { isMobile });
     const camTrack = camStream.getVideoTracks()[0];
-    const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === "video");
+    const sender =
+      pcRef.current?.getSenders().find((s) => s.track?.kind === "video") ||
+      pcRef.current?.getTransceivers?.().find((t) => t.receiver?.track?.kind === "video")?.sender;
     if (sender) await sender.replaceTrack(camTrack);
     localStreamRef.current?.getVideoTracks().forEach((t) => t.stop());
     screenTrackRef.current?.stop();
@@ -680,6 +712,7 @@ export default function VideoCall({
     const newStream = new MediaStream([camTrack, ...audioTracks]);
     localStreamRef.current = newStream;
     if (localVideoRef.current) localVideoRef.current.srcObject = newStream;
+    setVideoOff(false);
     setScreenSharing(false);
   };
 

@@ -65,9 +65,15 @@ describe("Review Service", () => {
     testMentorProfile = await prisma.mentorProfile.create({
       data: {
         userId: testMentorUser.id,
-        bio: "Test mentor bio",
-        expertise: ["test"],
-        hourlyRate: 50,
+        collegeName: "IIT Test",
+        branch: "CS",
+        graduationYear: 2023,
+        headline: "Senior Mentor",
+        bio: "Test mentor bio for review testing",
+        expertiseTags: ["test"],
+        hourlyRate: 500,
+        isPublished: true,
+        isAvailable: true,
         avgRating: 0,
         ratingCount: 0,
       },

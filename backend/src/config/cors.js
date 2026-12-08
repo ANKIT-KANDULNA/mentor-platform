@@ -1,18 +1,22 @@
 const env = require('./env');
+const AppError = require('../utils/AppError');
+
+const normalizeOrigin = (value) => String(value || '').trim().replace(/\/+$/, '');
 
 const allowedOrigins = [env.CLIENT_URL, ...env.CORS_ORIGINS.split(',')]
-  .map((origin) => origin.trim())
+  .map(normalizeOrigin)
   .filter(Boolean);
 
 const corsOptions = {
   origin: (origin, callback) => {
-    // Allow requests with no origin (like Postman or server-to-server)
+    // Allow requests with no origin (e.g., health checks, curl, server-to-server)
     if (!origin) return callback(null, true);
 
-    if (allowedOrigins.includes(origin) || env.NODE_ENV === 'development') {
+    const normalized = normalizeOrigin(origin);
+    if (allowedOrigins.includes(normalized) || env.NODE_ENV === 'development') {
       callback(null, origin);
     } else {
-      callback(new Error('Not allowed by CORS'));
+      callback(new AppError('Not allowed by CORS', 403));
     }
   },
   credentials: true,

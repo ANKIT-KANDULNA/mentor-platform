@@ -14,6 +14,10 @@ const reminderQueue = new Queue('reminderQueue', {
   },
 });
 
+reminderQueue.on('error', (err) => {
+  console.error('BullMQ reminderQueue error:', err.message);
+});
+
 /**
  * Schedules a session reminder.
  * @param {string} sessionId - ID of the session

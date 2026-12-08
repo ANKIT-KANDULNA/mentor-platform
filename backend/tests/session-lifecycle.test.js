@@ -70,6 +70,16 @@ describe("Session Lifecycle", () => {
       },
     });
 
+    // Seed 08:00-20:00 IST weekly availability so booking validation succeeds any day
+    await prisma.mentorAvailability.createMany({
+      data: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+        mentorProfileId: mentorProfile.id,
+        dayOfWeek,
+        startTime: "08:00",
+        endTime: "20:00",
+      })),
+    });
+
     // Create student users
     const studentPasswordHash = await bcrypt.hash("Test123456", 10);
     studentUser = await prisma.user.create({
@@ -123,9 +133,9 @@ describe("Session Lifecycle", () => {
         description: "Test description",
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
-        maxParticipants: 1,
+        maxParticipants: 2,
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       const session = await sessionService.createSession(studentUser, sessionData);
@@ -261,7 +271,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       await sessionService.createSession(studentUser, sessionData1);
@@ -272,7 +282,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       await expect(
@@ -291,7 +301,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       await sessionService.createSession(studentUser, sessionData1);
@@ -302,7 +312,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       await expect(
@@ -321,7 +331,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 90,
+        durationMinutes: 90,
       };
 
       await sessionService.createSession(studentUser, sessionData1);
@@ -335,7 +345,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: overlapTime.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       await expect(
@@ -357,10 +367,16 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       testSession = await sessionService.createSession(studentUser, sessionData);
+      await sessionService.updateSessionStatus(testSession.id, mentorUser, 'SCHEDULED');
+      // Move scheduledAt to current active window so joinSession timing rules pass
+      testSession = await prisma.session.update({
+        where: { id: testSession.id },
+        data: { scheduledAt: new Date(Date.now() - 60000) },
+      });
     });
 
     it("should allow mentor to join SCHEDULED session", async () => {
@@ -398,13 +414,16 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       const liveSession = await sessionService.createSession(studentUser, sessionData);
-      
-      // Set to LIVE status
+      await sessionService.updateSessionStatus(liveSession.id, mentorUser, 'SCHEDULED');
       await sessionService.updateSessionStatus(liveSession.id, mentorUser, 'LIVE');
+      await prisma.session.update({
+        where: { id: liveSession.id },
+        data: { scheduledAt: new Date(Date.now() - 60000) },
+      });
 
       // Should allow joining LIVE session
       const participant = await sessionService.joinSession(liveSession.id, studentUser);
@@ -425,10 +444,15 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       testSession = await sessionService.createSession(studentUser, sessionData);
+      await sessionService.updateSessionStatus(testSession.id, mentorUser, 'SCHEDULED');
+      testSession = await prisma.session.update({
+        where: { id: testSession.id },
+        data: { scheduledAt: new Date(Date.now() - 60000) },
+      });
     });
 
     it("should allow participant to leave session", async () => {
@@ -469,7 +493,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       testSession = await sessionService.createSession(studentUser, sessionData);
@@ -536,7 +560,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       const newSession = await sessionService.createSession(studentUser, sessionData);
@@ -561,7 +585,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       testSession = await sessionService.createSession(studentUser, sessionData);
@@ -587,7 +611,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       const newSession = await sessionService.createSession(studentUser, sessionData);
@@ -611,7 +635,7 @@ describe("Session Lifecycle", () => {
         type: "ONE_TO_ONE",
         scheduledAt: scheduledAt.toISOString(),
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       const newSession = await sessionService.createSession(studentUser, sessionData);
@@ -636,10 +660,15 @@ describe("Session Lifecycle", () => {
         scheduledAt: scheduledAt.toISOString(),
         maxParticipants: 5,
         mentorProfileId: mentorProfile.id,
-        duration: 60,
+        durationMinutes: 60,
       };
 
       groupSession = await sessionService.createSession(studentUser, sessionData);
+      await sessionService.updateSessionStatus(groupSession.id, mentorUser, 'SCHEDULED');
+      groupSession = await prisma.session.update({
+        where: { id: groupSession.id },
+        data: { scheduledAt: new Date(Date.now() - 60000) },
+      });
     });
 
     it("should create ONE_TO_MANY session with maxParticipants", async () => {

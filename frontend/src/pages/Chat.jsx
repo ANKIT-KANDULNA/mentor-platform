@@ -132,6 +132,13 @@ export default function Chat() {
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const typingTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    };
+  }, []);
 
   const location = useLocation();
   const queryParams = new URLSearchParams(location.search);
@@ -165,7 +172,16 @@ export default function Chat() {
         setUserTyping(conversationId, userId, false);
     };
 
-    const handleOnlineUsers = (users) => setOnlineUsers(users);
+    const handleOnlineUsers = (payload) => {
+      const list = Array.isArray(payload) ? payload : payload?.userIds || [];
+      setOnlineUsers(list);
+    };
+    const handleUserOnline = ({ userId }) => {
+      if (userId) setOnlineUsers((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
+    };
+    const handleUserOffline = ({ userId }) => {
+      if (userId) setOnlineUsers((prev) => prev.filter((id) => id !== userId));
+    };
 
     const handleIncomingCall = ({ callId, callerId, callerName, sessionId, callerSocketId }) => {
       setIncomingCall({ callId, callerId, callerName, sessionId, callerSocketId });
@@ -205,6 +221,8 @@ export default function Chat() {
     socket.on(SOCKET_EVENTS.USER_TYPING, handleUserTyping);
     socket.on(SOCKET_EVENTS.USER_STOP_TYPING, handleUserStopTyping);
     socket.on(SOCKET_EVENTS.ONLINE_USERS, handleOnlineUsers);
+    socket.on(SOCKET_EVENTS.USER_ONLINE, handleUserOnline);
+    socket.on(SOCKET_EVENTS.USER_OFFLINE, handleUserOffline);
     socket.on("webrtc:incoming-call", handleIncomingCall);
     socket.on("webrtc:incoming-call-cancelled", handleIncomingCallCancelled);
     socket.on("webrtc:call-ended", handleCallEnded);
@@ -216,6 +234,8 @@ export default function Chat() {
       socket.off(SOCKET_EVENTS.USER_TYPING, handleUserTyping);
       socket.off(SOCKET_EVENTS.USER_STOP_TYPING, handleUserStopTyping);
       socket.off(SOCKET_EVENTS.ONLINE_USERS, handleOnlineUsers);
+      socket.off(SOCKET_EVENTS.USER_ONLINE, handleUserOnline);
+      socket.off(SOCKET_EVENTS.USER_OFFLINE, handleUserOffline);
       socket.off("webrtc:incoming-call", handleIncomingCall);
       socket.off("webrtc:incoming-call-cancelled", handleIncomingCallCancelled);
       socket.off("webrtc:call-ended", handleCallEnded);
@@ -241,15 +261,17 @@ export default function Chat() {
     startNewConv();
   }, [targetUserId, setActiveConversation, getConversations]);
 
+  const lastSelectedTargetConvRef = useRef(null);
   useEffect(() => {
-    if (targetConvId && conversations.length > 0) {
+    if (targetConvId && conversations.length > 0 && lastSelectedTargetConvRef.current !== targetConvId) {
       const match = conversations.find(c => c.id === targetConvId);
-      if (match && activeConversation?.id !== match.id) {
+      if (match) {
+        lastSelectedTargetConvRef.current = targetConvId;
         setActiveConversation(match);
         setMobileSidebar(false);
       }
     }
-  }, [targetConvId, conversations, activeConversation, setActiveConversation]);
+  }, [targetConvId, conversations, setActiveConversation]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -301,7 +323,9 @@ export default function Chat() {
       });
     };
 
-    joinRoom();
+    if (socket.connected) {
+      joinRoom();
+    }
 
     const handleConnect = () => {
       console.log('🔌 Socket reconnected in Chat, re-joining conversation room...');
@@ -358,8 +382,8 @@ export default function Chat() {
       socket.emit(SOCKET_EVENTS.TYPING, {
         conversationId: activeConversation.id,
       });
-      clearTimeout(window._typingTimeout);
-      window._typingTimeout = setTimeout(() => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
         socket.emit(SOCKET_EVENTS.STOP_TYPING, {
           conversationId: activeConversation.id,
         });
@@ -949,10 +973,10 @@ export default function Chat() {
                     <span
                       style={{
                         fontSize: "0.72rem",
-                        color: "var(--status-success)",
+                        color: isTyping || isOpponentOnline ? "var(--status-success)" : "var(--text-muted)",
                       }}
                     >
-                      {isTyping ? "typing..." : "online"}
+                      {isTyping ? "typing..." : isOpponentOnline ? "online" : "offline"}
                     </span>
                   </div>
                 </div>
@@ -1006,7 +1030,7 @@ export default function Chat() {
               {showPins && (
                 <div
                   style={{
-                    background: "#18181B",
+                    background: "var(--bg-surface)",
                     padding: "16px",
                     borderBottom: "1px solid var(--border-color)",
                   }}

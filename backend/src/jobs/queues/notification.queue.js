@@ -14,6 +14,10 @@ const notificationQueue = new Queue('notificationQueue', {
   },
 });
 
+notificationQueue.on('error', (err) => {
+  console.error('BullMQ notificationQueue error:', err.message);
+});
+
 /**
  * Enqueues a notification job to be processed in the background.
  * @param {string} userId - Recipient User ID

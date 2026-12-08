@@ -1,14 +1,13 @@
 const SOCKET_EVENTS = require('../../constants/events');
 const prisma = require('../../db/prisma');
+const sessionService = require('../../modules/session/session.service');
 
-/**
- * Sets up WebSocket event listeners for real-time mentorship session rooms.
- */
 const setupSessionSocket = (io, socket) => {
   const userId = socket.data.user.id;
+  const joinedSessions = new Set();
 
-  // Join a specific session's live event room
-  socket.on(SOCKET_EVENTS.JOIN_SESSION, async ({ sessionId }, callback) => {
+  socket.on(SOCKET_EVENTS.JOIN_SESSION, async (payload, callback) => {
+    const { sessionId } = payload || {};
     if (!sessionId) {
       return callback?.({ success: false, error: 'Session ID is required' });
     }
@@ -22,23 +21,25 @@ const setupSessionSocket = (io, socket) => {
       });
 
       if (!session) {
-        console.log(`[Socket Session] Session not found: ${sessionId}`);
         return callback?.({ success: false, error: 'Session not found' });
+      }
+
+      const joinCheck = sessionService.isSessionJoinable(session, Date.now());
+      if (!joinCheck.joinable) {
+        return callback?.({ success: false, error: joinCheck.reason });
       }
 
       const isCreator = session.creatorId === userId;
       const isMentor = session.mentorProfile?.userId === userId;
-      const isParticipant = session.participants?.some(p => p.userId === userId && !p.leftAt);
+      const isParticipant = session.participants?.some((p) => p.userId === userId && !p.leftAt);
 
       if (!isCreator && !isMentor && !isParticipant) {
-        console.log(`[Socket Session] User ${userId} unauthorized for session ${sessionId}`);
         return callback?.({ success: false, error: 'Access denied' });
       }
 
       socket.join(`session:${sessionId}`);
-      console.log(`User ${userId} joined session room: ${sessionId}`);
-      
-      // Broadcast join event to other participants
+      joinedSessions.add(sessionId);
+
       socket.to(`session:${sessionId}`).emit('participant-joined', { userId });
       callback?.({ success: true });
     } catch (err) {
@@ -47,18 +48,18 @@ const setupSessionSocket = (io, socket) => {
     }
   });
 
-  // Leave a specific session's room
-  socket.on(SOCKET_EVENTS.LEAVE_SESSION, ({ sessionId }) => {
+  socket.on(SOCKET_EVENTS.LEAVE_SESSION, (payload) => {
+    const { sessionId } = payload || {};
     if (!sessionId) return;
-    socket.leave(`session:${sessionId}`);
-    console.log(`User ${userId} left session room: ${sessionId}`);
-    
-    // Broadcast leave event to other participants
-    socket.to(`session:${sessionId}`).emit('participant-left', { userId });
+    if (joinedSessions.has(sessionId)) {
+      joinedSessions.delete(sessionId);
+      socket.leave(`session:${sessionId}`);
+      socket.to(`session:${sessionId}`).emit('participant-left', { userId });
+    }
   });
 
-  // Signal that session has started (triggered by mentor)
-  socket.on(SOCKET_EVENTS.SESSION_STARTED, async ({ sessionId }) => {
+  socket.on(SOCKET_EVENTS.SESSION_STARTED, async (payload) => {
+    const { sessionId } = payload || {};
     if (!sessionId) return;
     try {
       const session = await prisma.session.findUnique({
@@ -73,6 +74,13 @@ const setupSessionSocket = (io, socket) => {
     } catch (err) {
       console.error('[Socket Session Started] Error:', err.message);
     }
+  });
+
+  socket.on(SOCKET_EVENTS.DISCONNECT, () => {
+    for (const sessionId of joinedSessions) {
+      socket.to(`session:${sessionId}`).emit('participant-left', { userId });
+    }
+    joinedSessions.clear();
   });
 };
 

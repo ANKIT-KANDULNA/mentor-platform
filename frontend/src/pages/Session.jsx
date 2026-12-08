@@ -14,8 +14,17 @@ export default function Session() {
   const [activeCall, setActiveCall] = useState(null);
   const [incomingCall, setIncomingCall] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
+  const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState(user?.role === 'MENTOR' ? 'requests' : 'upcoming');
   const [currentTime, setCurrentTime] = useState(new Date());
+
+  useEffect(() => {
+    if (user?.role === 'MENTOR') {
+      setActiveTab((prev) => (prev === 'upcoming' ? 'requests' : prev));
+    } else if (user?.role === 'STUDENT') {
+      setActiveTab((prev) => (prev === 'requests' ? 'upcoming' : prev));
+    }
+  }, [user?.role]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -26,11 +35,13 @@ export default function Session() {
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
       const data = await getSessions();
       setSessions(data.data || []);
     } catch (err) {
       console.error('Failed to fetch sessions:', err.message);
+      setError(err.response?.data?.message || 'Failed to load sessions');
     } finally {
       setLoading(false);
     }
@@ -86,11 +97,13 @@ export default function Session() {
 
   const handleStatusUpdate = async (sessionId, status) => {
     setUpdatingId(sessionId);
+    setError('');
     try {
       await updateSessionStatus(sessionId, status);
       await fetchSessions();
     } catch (err) {
       console.error('Failed to update session status:', err.message);
+      setError(err.response?.data?.message || 'Failed to update session status');
     } finally {
       setUpdatingId(null);
     }
@@ -144,12 +157,13 @@ export default function Session() {
   const sessionEndMs = (s) =>
     new Date(s.scheduledAt).getTime() + (s.durationMinutes || 60) * 60 * 1000;
   const isActiveStatus = (s) => s.status === 'SCHEDULED' || s.status === 'LIVE';
-  const hasEnded = (s) => isActiveStatus(s) && sessionEndMs(s) <= currentTime.getTime();
+  const hasEnded = (s) =>
+    (isActiveStatus(s) || s.status === 'PENDING') && sessionEndMs(s) <= currentTime.getTime();
 
-  const requests = sessions.filter(s => s.status === 'PENDING');
+  const requests = sessions.filter(s => s.status === 'PENDING' && !hasEnded(s));
   const upcoming = sessions.filter(s =>
     (isActiveStatus(s) && !hasEnded(s)) ||
-    (!isMentor && s.status === 'PENDING') // students have no requests tab
+    (!isMentor && s.status === 'PENDING' && !hasEnded(s)) // students have no requests tab
   );
   const past = sessions.filter(s =>
     s.status === 'COMPLETED' ||
@@ -213,6 +227,12 @@ export default function Session() {
           <h1 style={{ fontSize: '2.2rem', color: 'var(--text-main)', margin: '0 0 4px 0' }}>My Sessions</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', margin: 0 }}>Review, approve, and join scheduled collaboration sessions.</p>
         </div>
+
+        {error && (
+          <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '12px 16px', color: '#FCA5A5', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertCircle size={16} /> {error}
+          </div>
+        )}
 
         {/* Tab switcher */}
         <div style={{ display: 'flex', gap: '4px', background: 'rgba(255,255,255,0.03)', borderRadius: '10px', padding: '4px', width: 'fit-content' }}>
@@ -315,20 +335,20 @@ export default function Session() {
                     </div>
 
                     {/* Actions block */}
-                    <div style={{ display: 'flex', gap: '10px', flexShrink: 0 }}>
+                    <div style={{ display: 'flex', gap: '10px', flexShrink: 0, flexWrap: 'wrap' }}>
                       {session.status === 'PENDING' && user.role === 'MENTOR' && (
                         <>
-                          <button onClick={() => handleStatusUpdate(session.id, 'SCHEDULED')} className="btn-primary" style={{ padding: '8px 16px', fontSize: '0.82rem' }}>
+                          <button disabled={isUpdating} onClick={() => handleStatusUpdate(session.id, 'SCHEDULED')} className="btn-primary" style={{ padding: '8px 16px', fontSize: '0.82rem', opacity: isUpdating ? 0.6 : 1 }}>
                             Accept
                           </button>
-                          <button onClick={() => handleStatusUpdate(session.id, 'CANCELLED')} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.82rem', color: 'var(--status-danger)' }}>
+                          <button disabled={isUpdating} onClick={() => handleStatusUpdate(session.id, 'CANCELLED')} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.82rem', color: 'var(--status-danger)', opacity: isUpdating ? 0.6 : 1 }}>
                             Decline
                           </button>
                         </>
                       )}
 
                       {session.status === 'PENDING' && user.role !== 'MENTOR' && (
-                        <button onClick={() => handleStatusUpdate(session.id, 'CANCELLED')} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.82rem', color: 'var(--status-danger)' }}>
+                        <button disabled={isUpdating} onClick={() => handleStatusUpdate(session.id, 'CANCELLED')} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.82rem', color: 'var(--status-danger)', opacity: isUpdating ? 0.6 : 1 }}>
                           Cancel Request
                         </button>
                       )}
@@ -343,6 +363,16 @@ export default function Session() {
                           {canJoin && (
                             <button onClick={() => handleJoinCall(session)} className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <Play size={14} /> Join Session
+                            </button>
+                          )}
+                          {session.status === 'LIVE' && user.role === 'MENTOR' && (
+                            <button disabled={isUpdating} onClick={() => handleStatusUpdate(session.id, 'COMPLETED')} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.82rem', color: 'var(--status-success)', opacity: isUpdating ? 0.6 : 1 }}>
+                              Complete
+                            </button>
+                          )}
+                          {session.status === 'SCHEDULED' && !isPast && (
+                            <button disabled={isUpdating} onClick={() => handleStatusUpdate(session.id, 'CANCELLED')} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.82rem', color: 'var(--status-danger)', opacity: isUpdating ? 0.6 : 1 }}>
+                              Cancel
                             </button>
                           )}
                           {isPast && (

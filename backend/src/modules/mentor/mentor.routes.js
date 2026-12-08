@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const mentorController = require('./mentor.controller');
-const { protect } = require('../../middleware/auth.middleware');
+const { protect, optionalProtect } = require('../../middleware/auth.middleware');
 const { authorize } = require('../../middleware/role.middleware');
 const { validate } = require('../../middleware/validate.middleware');
 const { updateMentorProfileSchema } = require('../../validators/mentor.validator');
@@ -21,6 +21,7 @@ router.delete('/me/availability/:availabilityId', protect, authorize('MENTOR'), 
 // Public Slots endpoint
 router.get('/:mentorId/available-slots', mentorController.getAvailableSlots);
 
-router.get('/:mentorId', mentorController.getMentorById);
+// Allow authenticated mentors to view their own unpublished profile via optionalProtect
+router.get('/:mentorId', optionalProtect, mentorController.getMentorById);
 
 module.exports = router;

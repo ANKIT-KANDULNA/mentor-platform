@@ -1,72 +1,103 @@
 const http = require('http');
-const app = require('./app');
 const env = require('./config/env');
-const { connectRedis } = require('./redis/client');
-const { initializeSocket } = require('./socket');
-const { initProducer } = require('./kafka/producer');
+const app = require('./app');
+const { connectRedis, closeRedis } = require('./redis/client');
+const { initializeSocket, closeSocket } = require('./socket');
+const { initProducer, disconnectProducer } = require('./kafka/producer');
 const prisma = require('./db/prisma');
+const { startEmailWorker, closeEmailWorker } = require('./jobs/workers/email.worker');
+const { startNotificationWorker, closeNotificationWorker } = require('./jobs/workers/notification.worker');
+const { emailQueue } = require('./jobs/queues/email.queue');
+const { notificationQueue } = require('./jobs/queues/notification.queue');
+const { reminderQueue } = require('./jobs/queues/reminder.queue');
 
-// Import workers to start them
-require('./jobs/workers/email.worker');
-require('./jobs/workers/notification.worker');
+let httpServer;
+let isShuttingDown = false;
 
 const startServer = async () => {
   try {
-    // Connect Redis
-    await connectRedis();
-
-    // Connect Kafka (optional - catch error if not running)
-    try {
-      await initProducer();
-    } catch (err) {
-      console.warn('⚠️  Kafka not available, skipping...', err.message);
-    }
-
-    // Test DB connection
+    // 1. Connect PostgreSQL
     await prisma.$connect();
     console.log('✅ PostgreSQL connected');
 
-    // Seed default community if necessary
+    // 2. Connect Redis (bounded retries; fails cleanly if unreachable)
+    await connectRedis();
+
+    // 3. Seed default community if users exist and General does not yet exist
     const { seedDefaultCommunity } = require('./db/seed');
     await seedDefaultCommunity();
 
-    // Create HTTP server
-    const httpServer = http.createServer(app);
-
-    // Initialize Socket.IO
+    // 4. Create HTTP server and initialize Socket.IO + Redis Adapter
+    httpServer = http.createServer(app);
     await initializeSocket(httpServer);
     console.log('✅ Socket.IO initialized');
 
-    // Start server
-    httpServer.listen(env.PORT, '0.0.0.0', () => {
-      console.log(`✅ API server ready (internal): http://localhost:${env.PORT}`);
-      console.log(`👉 Open the app at:  http://localhost:3000`);
-      console.log(`📌 Environment: ${env.NODE_ENV}`);
+    // 5. Start BullMQ background workers after Redis is verified
+    startEmailWorker();
+    startNotificationWorker();
+    console.log('✅ BullMQ workers started');
+
+    // 6. Initialize optional Kafka producer without blocking HTTP startup
+    initProducer().catch((err) => {
+      console.warn('⚠️  Kafka unavailable (optional), continuing without Kafka:', err.message);
     });
 
-    // Friendly error instead of an unhandled 'error' crash dump
-    // (most common case: starting a second instance while one is already running)
-    httpServer.on('error', (err) => {
-      if (err.code === 'EADDRINUSE') {
-        console.error(`\n❌ Port ${env.PORT} is already in use.`);
-        console.error('   Another backend instance is probably running.');
-        console.error('   Stop it first (close its terminal / taskkill), or set a different PORT in backend/.env.\n');
-        process.exit(1);
-      }
-      throw err;
+    // 7. Bind HTTP server
+    await new Promise((resolve, reject) => {
+      httpServer.once('error', (err) => {
+        if (err.code === 'EADDRINUSE') {
+          console.error(`\n❌ Port ${env.PORT} is already in use.`);
+          console.error('   Stop the conflicting process or set a different PORT.');
+        }
+        reject(err);
+      });
+      httpServer.listen(env.PORT, '0.0.0.0', () => {
+        console.log(`✅ API server listening on 0.0.0.0:${env.PORT} (${env.NODE_ENV})`);
+        resolve();
+      });
     });
-
   } catch (error) {
-    console.error('Failed to start server:', error);
-    process.exit(1);
+    console.error('❌ Failed to start server:', error.message);
+    await shutdown(1);
   }
 };
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  console.log('SIGTERM received, shutting down gracefully...');
-  await prisma.$disconnect();
-  process.exit(0);
-});
+const shutdown = async (exitCode = 0) => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  console.log('Shutting down gracefully...');
+  const forceExitTimer = setTimeout(() => {
+    console.error('Graceful shutdown timed out; forcing exit.');
+    process.exit(exitCode);
+  }, 5000);
+  forceExitTimer.unref();
+
+  try {
+    await Promise.allSettled([
+      closeEmailWorker(),
+      closeNotificationWorker(),
+      emailQueue.close(),
+      notificationQueue.close(),
+      reminderQueue.close(),
+    ]);
+    await closeSocket();
+    if (httpServer && httpServer.listening) {
+      await new Promise((resolve) => httpServer.close(() => resolve()));
+    }
+    await Promise.allSettled([
+      closeRedis(),
+      disconnectProducer(),
+      prisma.$disconnect(),
+    ]);
+  } catch (err) {
+    console.error('Error during graceful shutdown:', err.message);
+  } finally {
+    process.exit(exitCode);
+  }
+};
+
+process.on('SIGTERM', () => shutdown(0));
+process.on('SIGINT', () => shutdown(0));
 
 startServer();

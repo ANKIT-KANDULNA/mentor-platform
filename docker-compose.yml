@@ -48,17 +48,25 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 8080
-      # Override DATABASE_URL and REDIS_URL for Docker networking
+      # Override DATABASE_URL, DIRECT_URL, and REDIS_URL for Docker networking
       # when running the full stack locally via docker compose
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres_secret}@postgres:5432/mentor_platform?schema=public
+      DIRECT_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres_secret}@postgres:5432/mentor_platform?schema=public
       REDIS_URL: redis://redis:6379
       CLIENT_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000,https://localhost:3443
     restart: always
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api/v1}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+        VITE_TURN_SERVER_URL: ${VITE_TURN_SERVER_URL:-}
+        VITE_TURN_USERNAME: ${VITE_TURN_USERNAME:-}
+        VITE_TURN_CREDENTIAL: ${VITE_TURN_CREDENTIAL:-}
     container_name: mentor-react-frontend
     depends_on:
       - backend

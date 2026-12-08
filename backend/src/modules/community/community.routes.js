@@ -5,8 +5,12 @@ const { protect } = require('../../middleware/auth.middleware');
 const { authorize } = require('../../middleware/role.middleware');
 const { validate } = require('../../middleware/validate.middleware');
 const { createCommunitySchema } = require('../../validators/community.validator');
+const { z } = require('zod');
 
-// All routes require authentication
+const communityMessageSchema = z.object({
+  content: z.string().trim().min(1, 'Message content cannot be empty').max(5000, 'Message cannot exceed 5000 characters'),
+});
+
 router.use(protect);
 
 // Community CRUD
@@ -20,6 +24,6 @@ router.delete('/:communityId/leave', communityController.leaveCommunity);
 
 // Messages
 router.get('/:communityId/messages', communityController.getCommunityMessages);
-router.post('/:communityId/messages', communityController.createCommunityMessage);
+router.post('/:communityId/messages', validate(communityMessageSchema), communityController.createCommunityMessage);
 
 module.exports = router;
